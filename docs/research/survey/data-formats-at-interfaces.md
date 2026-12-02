@@ -381,6 +381,8 @@ Source: [GR00T E2E workflow docs](https://docs.nvidia.com/learning/physical-ai/g
 
 LeIsaac announced its [LeRobot EnvHub integration](https://huggingface.co/docs/lerobot/en/envhub_leisaac) on [November 26, 2025](https://github.com/LightwheelAI/leisaac#news-). Its [`isaaclab2lerobotv3.py` script](https://github.com/LightwheelAI/leisaac/blob/main/scripts/convert/isaaclab2lerobotv3.py) converts Isaac Lab recordings to LeRobot v3. The [state machine data generation module](https://lightwheelai.github.io/leisaac/docs/features/state_machine) generates trajectories without teleoperation for supported tasks.
 
+This describes the older bridge, not a verified Isaac Lab 3.0 / LeRobot v0.7 workflow. The [December workflow notes](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) distinguish GR00T's LeRobot v2.1 export from direct recording with LeRobot's Isaac Sim 6.2 SO-101 example.
+
 ### GR00T flavor
 
 GR00T requires an additional `meta/modality.json` on top of LeRobot v2:

@@ -1,6 +1,6 @@
 # Descriptor Data Model
 
-**Date**: 2026-09-21
+**Date**: 2026-09-21; targeted refresh 2026-12-02
 **Purpose**: Define the abstract descriptor types needed for the Physical AI stack (inference and training), their composition relationships, and the research agenda for each. Properties will be assembled from existing community schemas, not invented.
 
 **Usage model**: Descriptors are static metadata attached to artifacts (checkpoints, server configs, robot configs, datasets). An external entity (UI, orchestrator, AI agent) reads descriptors from multiple artifacts and validates compatibility before connecting them. This is pre-deployment validation — not runtime negotiation or data-plane enforcement.
@@ -216,9 +216,9 @@ InferenceServerDescriptor
 └── runtime_config                           — parallelism, autocast, cuda_graph
 ```
 
-**Sources**: SGLang `/v1/actions/metadata` (only server introspection API — returns input/output structure, capabilities, runtime config); OpenPI (no introspection — config in Python); vLLM-Omni (no introspection).
+**Sources**: SGLang `/v1/actions/metadata` reports input/output structure, capabilities, and runtime config. [LeRobot v0.7.0 `describe`](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/remote_inference/server.py) reports ordered feature schemas, action timing, modes, and artifact identity. The OpenPI and vLLM-Omni paths inspected in September did not offer comparable schema discovery.
 
-**Gaps**: Action semantics, normalization details, supported embodiments, base model lineage, and transform descriptions all absent from SGLang's metadata endpoint. No other server has any introspection API.
+**Gaps**: Neither discovery interface provides structured physical semantics, normalization details, or embodiment compatibility. LeRobot checks equality of a convention label at admission; the label does not describe per-component units or frames.
 
 **Composition**: References CheckpointDescriptor. The server transforms explain the difference between the checkpoint's expects_input and the server's accepts_input.
 
@@ -248,7 +248,7 @@ EmbodimentDescriptor
 
 **Sources**: URDF (joints, links, geometry, inertia, transmissions — universally adopted but ML-incomplete); MJCF (7 actuator types, 33 sensor types, damping/stiffness — richest actuator model); OpenUSD (articulation prims, PhysicsDriveAPI, camera geometry — richest scene representation); ros2_control (command_interface/state_interface declarations); Isaac Lab `ArticulationCfg` + `ActionsCfg` (actuator models: implicit/DC/ideal PD/MLP).
 
-**Joint ordering problem**: URDF uses tree traversal order (implementation-dependent), MJCF uses XML definition order, OpenUSD uses articulation solver internal ordering. All three assign **different orderings for the same robot** (confirmed: Isaac Lab issue #7750). No format provides a canonical, simulator-independent mapping from joint name to policy action-vector index.
+**Joint ordering problem**: The same robot can have different joint orderings across URDF, MJCF, and OpenUSD tooling (Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750)). [GR00T's converter](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) and [LeRobot v0.7.0](2026-12-02-lerobot-remote-refresh.md) map named components in their own workflows. Neither establishes canonical joint identity or action order across asset formats.
 
 **URDF-for-ML gap**: URDF has joint names/types/limits/axes and link geometry/inertia. ML additionally needs: joint-to-action-index mapping, per-dimension semantics, camera sensors with roles, action/observation space declarations, normalization metadata, named configurations (HOME/READY), and control frequency.
 
@@ -392,7 +392,7 @@ TrainingConfigDescriptor
 
 **Sources**: LeRobot policy configs (normalization_mapping, input/output features, chunk_size, n_obs_steps — per-architecture: Pi0Config, DiffusionConfig, ACTConfig); OpenPI TrainConfig (explicit 4-stage data transform pipeline: repack → data → normalize → model); GR00T (ActionRepresentation + ActionType per group, EmbodimentTag — only cross-artifact link between training and deployment); Isaac Lab (env + agent + policy config, actuator models).
 
-**Key finding**: Training configs are richer than checkpoint metadata — the full pipeline (transforms, normalization strategy, camera selection, action representation) is specified during training but **lost at checkpoint save time**. This forces inference servers to independently reconstruct what training did. GR00T's `EmbodimentTag` is the only community that links training config to deployment adapter.
+**Key finding**: What survives into deployment depends on the framework. GR00T links training and deployment through `EmbodimentTag`. [LeRobot](2026-12-02-lerobot-remote-refresh.md) saves its processor pipelines and statistics; supported policies can retain ordered action names and language recipes. Camera mapping and verification of physical conventions still depend on the deployment.
 
 **Gaps**: No community records the full data transform pipeline in the checkpoint. Training-to-checkpoint lineage (which sign flips, gripper conversions were applied) is lost. Dataset compatibility (which datasets work with which training configs) is discovered at runtime via shape mismatch errors.
 
@@ -426,9 +426,9 @@ DataConversionDescriptor
 
 **Key finding**: OXE's 70+ per-dataset transforms are the strongest evidence for a declarative DataConversionDescriptor — each dataset has hardcoded Python for action space unification (typically projecting to 7-DOF EE delta), camera key remapping, and observation filtering. A declarative format would eliminate this redundant reimplementation. Rosetta's single-source-of-truth principle (same YAML for record, convert, deploy) is the right design pattern.
 
-**Gaps**: All conversion logic is hardcoded Python — nowhere declarative except Rosetta (transport-level only). Action space unification metadata absent. Provenance chain (multi-format conversion history) not tracked. Semantic correctness of conversion not verified — discovered at training time via loss divergence.
+**Gaps**: Rosetta and GR00T have workflow-specific conversion configurations. We did not verify portable action or temporal mappings, or lineage spanning multiple converters. Named reorder and shape checks do not verify physical equivalence.
 
-The GR00T E2E workflow provides two additional concrete examples: (1) the HDF5-to-LeRobot YAML config with explicit field name mappings (`state_name_sim`, `action_name_sim`, `pov_cam_name_sim`) — a per-embodiment, per-task conversion config; and (2) the MCAP-to-LeRobot converter that synchronizes asynchronous multi-rate ROS 2 topics into time-aligned LeRobot frames and auto-generates the modality config. Source: [GR00T E2E Sim Data Export](https://docs.nvidia.com/learning/physical-ai/gr00t-e2e-workflow/latest/simulation-workflow/sim-data-export.html)
+The [GR00T workflow notes](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) document the HDF5 stage config, manifest admission, named joint reordering, and source checksum for manifested inputs. The real-robot MCAP route is separate; the sim workflow's checks do not establish how another converter aligned multi-rate samples.
 
 ---
 
@@ -493,11 +493,11 @@ Each community covers some properties and leaves others implicit or hardcoded. L
 
 **2. The MappingDescriptor addresses the biggest structural gap.**
 
-Camera remapping, sign flips, gripper conversion, and joint reordering are needed by every deployment but exist only as hardcoded Python adapter classes — independently reimplemented in OpenPI, vLLM-Omni, and SGLang. GR00T's `modality.json` and Rosetta's YAML contract are the only declarative approaches, both narrowly scoped. This is where a new spec adds the most value.
+OpenPI, vLLM-Omni, and SGLang implement robot-specific transforms in code. GR00T configures joint permutations, while LeRobot supports client-side camera aliases and named component alignment. These mechanisms cover parts of the mapping; they do not exchange arbitrary sign, gripper, unit, or frame conversions across tools.
 
 **3. Joint ordering is the fundamental interoperability problem.**
 
-URDF, MJCF, and OpenUSD each assign different joint orderings for the same robot (confirmed: Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750)). No community provides a canonical mapping from joint names to policy action-vector indices independent of simulator. Every adapter must solve this for every robot.
+GR00T now reorders recorded positions by name. LeRobot can retain ordered names in supported checkpoint configs and align them at rollout. Cross-simulator transfer can still require a mapping and validation of the underlying physical conventions (see Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750)).
 
 **4. Camera role is universally implicit.**
 
@@ -507,13 +507,13 @@ Every community encodes camera role in key/frame names by convention (`base_0_rg
 
 Z-score `(x - mean) / (std + eps)` and quantile/min-max `2 * (x - ref) / (range + eps) - 1` are universal. Stats formats are near-convergent (OpenPI `norm_stats.json` ≈ LeRobot `stats.json`: both carry mean/std/min/max/q01/q99 per feature). The difference is strategy selection mechanisms, stats file naming, and whether stats are external files or baked into ONNX graphs.
 
-**6. SGLang is the only server with introspection.**
+**6. SGLang and LeRobot expose different discovery interfaces.**
 
-`/v1/actions/metadata` returns structured JSON: `input` (image_keys, state_dim), `output` (action_type, action_dim, padded_action_dim, action_horizon, dtype), `capabilities`, and runtime config. This is the closest existing implementation to an InferenceServerDescriptor, but omits action semantics and supported embodiments.
+SGLang's `/v1/actions/metadata` describes dimensions, horizon, and API capabilities. LeRobot's `describe` exposes ordered schemas, rate, and artifact identity and precedes explicit admission checks. See [checkpoint/server survey](descriptor-survey-checkpoint-server.md#lerobot-policyserver-v070-remote-inference).
 
-**7. Robot-description-to-action-space mapping is universally absent.**
+**7. Named action dimensions do not establish robot-description compatibility.**
 
-URDF/MJCF/OpenUSD thoroughly describe joints (names, types, limits, axes). Gymnasium thoroughly describes action spaces (shape, bounds, dtype). Nothing bridges the two: which joints map to which action dimensions, in what representation, with what ordering. This gap is where errors compound.
+Named mappings can link a workflow's action components to its joint list. Whether that list refers to the same physical joints, directions, units, and coordinate frames in two asset formats remains unverified.
 
 **8. Embodiment compatibility is nowhere declared as metadata.**
 
@@ -521,7 +521,7 @@ Which robots a checkpoint supports is determined by which `*Inputs` adapter clas
 
 **9. Training configs are richer than checkpoint metadata.**
 
-The full data pipeline (transforms, normalization strategy, camera selection, action representation) is specified during training but lost at checkpoint save time. This forces inference servers to independently reconstruct what training did. GR00T's `EmbodimentTag` is the only cross-artifact link between training config, checkpoint, and deployment adapter.
+LeRobot's saved processors and supported policy config fields carry some training conventions into deployment. GR00T uses `EmbodimentTag` to link several stages. Neither mechanism documents all robot-specific mappings in a form the other runtime can use.
 
 **10. OXE's 70+ per-dataset transforms demonstrate the need for declarative conversion.**
 
@@ -542,14 +542,14 @@ With 16K+ datasets and convergent stats format (≈ OpenPI `norm_stats.json`), L
 | **ObservationDescriptor** | GR00T `ModalityConfig` (temporal sampling, norm strategy) | OpenPI `Observation` dataclass | No composite descriptor anywhere |
 | **TransformDescriptor** | LeRobot `NormalizerProcessorStep` (5 modes, stats) | OpenPI `Normalize`/`Unnormalize` | Strategy selection differs; no portable format |
 | **CheckpointDescriptor** | LEAPP pipeline.yaml (kind, element_names, graph, frequency, provenance) | LeRobot policy config (normalization, features, horizon) | Dataset↔policy compatibility, robot↔policy mapping |
-| **InferenceServerDescriptor** | SGLang `/v1/actions/metadata` | (no close second) | Normalization, supported embodiments not exposed |
+| **InferenceServerDescriptor** | SGLang `/v1/actions/metadata` | LeRobot v0.7.0 `describe` and admission | Physical semantics, normalization, and supported embodiments not exposed |
 | **EmbodimentDescriptor** | URDF + MJCF + OpenUSD (joints, kinematics, physics) | Isaac Lab `ArticulationCfg` + `ActionsCfg` | Joint ordering for ML, camera roles absent |
 | **RobotInterfaceDescriptor** | ros2_control (command/state interfaces) | Gymnasium `action_space`/`observation_space` | No bridge to ML action semantics |
 | **MappingDescriptor** | GR00T `modality.json` (array slicing, video keys) | Rosetta YAML (topic-feature binding) | Sign flips, gripper conversion, coordinate transforms absent from all |
 | **DatasetDescriptor** | LeRobot v3 `info.json` (features, fps, episodes, stats) | HF Cards + Croissant (governance layer) | No link to embodiment, no action semantics |
 | **EpisodeDescriptor** | LeRobot (task_index, length via parquet) | DROID (scene metadata), LIBERO (BDDL, success) | Success labels rare, quality annotations absent |
-| **TrainingConfigDescriptor** | GR00T modality config (per-body-part action representation, action horizon, auto-generated) | LeRobot policy configs (normalization, features) | Not declarative; training→checkpoint lineage lost at save time |
-| **DataConversionDescriptor** | Rosetta YAML (topic→feature, select, align) | OXE transforms (70+ per-dataset Python) | All conversion logic hardcoded; no declarative format |
+| **TrainingConfigDescriptor** | GR00T modality config (per-body-part representation and horizon) | LeRobot policy configs and saved processors | Lineage and transforms are runtime-specific |
+| **DataConversionDescriptor** | Rosetta YAML (topic→feature, select, align) | GR00T manifest admission, named reorder, and lineage | No shared mapping or lineage across converters |
 
 ### Implications for Spec Work
 
@@ -573,9 +573,9 @@ The survey identifies three categories of spec work, not just new data types:
 
 3. **URDF/OpenUSD** — joint-to-action-index mapping annotations for ML use. The new metadata that existing robot description formats lack.
 
-4. **SGLang `/v1/actions/metadata`** — adding normalization details, supported embodiments, action semantics to the only existing server introspection API.
+4. **Server discovery**: SGLang and LeRobot already expose different subsets of serving metadata. Compare those surfaces before proposing extensions for normalization, embodiment, or physical semantics.
 
-5. **Checkpoint metadata** — preserving training lineage (normalization strategy, action representation, sign flips, target embodiment) that is currently lost at save time.
+5. **Checkpoint metadata**: verify which training conventions are preserved before proposing additions for lineage and physical semantics.
 
 6. **Stats format** — formalizing the near-convergent schema (mean, std, min, max, q01, q99) that OpenPI and LeRobot already share.
 
@@ -587,7 +587,7 @@ The survey identifies three categories of spec work, not just new data types:
 
  3. **HuggingFace surface** — structured model card and dataset card fields that expose descriptor properties for search and validation.
 
- 4. **Server introspection standard** — standardizing what SGLang's metadata endpoint started, so any inference server can expose its descriptor.
+ 4. **Server introspection**: compare SGLang's HTTP endpoint with LeRobot's Zenoh descriptor and admission before assessing what needs to be shared.
 
  5. **Single-source-of-truth packaging** — how the same descriptor (e.g., a MappingDescriptor) is usable across recording, dataset conversion, and deployment without duplication.
 

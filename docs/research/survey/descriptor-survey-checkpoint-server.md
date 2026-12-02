@@ -1,6 +1,6 @@
 # Descriptor Survey — CheckpointDescriptor & InferenceServerDescriptor
 
-**Date**: 2026-09-21
+**Date**: 2026-09-21; LeRobot refresh 2026-12-02
 **Scope**: How existing communities represent model checkpoint metadata and inference server configuration. Maps to our `CheckpointDescriptor` (what a trained model expects/produces) and `InferenceServerDescriptor` (what a running server accepts/provides).
 **Method**: Source code analysis, documentation review, existing survey cross-references.
 
@@ -211,29 +211,21 @@ Each step has a `registry_name` (resolved to a Python class at runtime) and a `c
 
 **Concrete example** from [`execbat/pi05-robot-finetuned`](https://huggingface.co/execbat/pi05-robot-finetuned): 7-step preprocessor (rename → batch → relative_actions[disabled] → normalize[QUANTILES for state/action, IDENTITY for images] → pi05_state_prep → tokenize[PaliGemma] → device[cuda]), 3-step postprocessor (unnormalize[QUANTILES] → absolute_actions[disabled] → device[cpu]).
 
-**Significance**: This is the only ecosystem where the full inference-time processing chain is **declaratively described and shipped with the checkpoint**. OpenPI, vLLM-Omni, and SGLang all reconstruct equivalent pipelines from hardcoded server code. A server that understands LeRobot's pipeline format can reproduce the exact preprocessing without model-specific code — addressing the "training config is richer than checkpoint metadata" gap.
+**Significance**: A LeRobot-compatible server can load the checkpoint's saved processors and normalization statistics rather than reconstructing them from training defaults. Processor names and behavior still depend on the LeRobot runtime, and the deployment may override steps such as camera renaming. See [v0.7.0 deployment loading](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/remote_inference/deployment.py).
 
 **Limitations**: The `registry_name` values require a LeRobot Python runtime to resolve — they're not a standalone specification. Architecture-specific steps (e.g., `pi05_prepare_state_tokenizer_processor_step`) embed model-family knowledge. The format is a LeRobot implementation detail, not a published standard.
 
 Source: [execbat/pi05-robot-finetuned](https://huggingface.co/execbat/pi05-robot-finetuned), [LeRobot inference docs](https://huggingface.co/docs/lerobot/main/inference)
 
-### LeRobot PolicyServer (async inference)
+### LeRobot PolicyServer (v0.7.0 remote inference)
 
-LeRobot also provides a **gRPC-based PolicyServer** for distributed inference, introduced with SmolVLA. The server starts empty; the client configures it via a `SendPolicyInstructions` handshake that sends a `RemotePolicyConfig` (policy_type, pretrained path, device, actions_per_chunk, features, rename_map). The server then loads the checkpoint and its processing pipelines.
+[LeRobot v0.7.0](https://github.com/huggingface/lerobot/releases/tag/v0.7.0) replaced the v0.6 gRPC `AsyncInference` path. In [v0.6.1](https://github.com/huggingface/lerobot/blob/v0.6.1/src/lerobot/async_inference/policy_server.py), the client selected the checkpoint via `SendPolicyInstructions`; there was no deployment discovery. In v0.7.0 the operator selects the checkpoint and declares the canonical feature schema. The server loads the checkpoint's saved processors and serves a single admitted client over Zenoh using typed MessagePack records.
 
-**gRPC service** (`AsyncInference`): 4 RPCs — `Ready` (health check), `SendPolicyInstructions` (configure server), `SendObservations` (stream observations), `GetActions` (receive action chunks). All data fields use **pickle serialization** over gRPC `bytes` — the protobuf messages are opaque byte blobs, not structured.
+- **Discovery:** `describe` returns capabilities, ordered observation and action feature specifications, prediction and execution horizons, action interval, and an artifact identity that the client can pin.
+- **Checks:** At startup the runner checks the declared feature names and shapes against the policy, including action component order when the checkpoint carries `action_feature_names`. At admission it checks the client's declared feature schema, action interval, mode, and semantics label against the deployment.
+- **Limits:** The semantics label is an equality check, not verification of actual units or coordinate frames. The descriptor does not expose normalization strategy or stats, camera roles, or a structured embodiment. The client still supplies camera aliases and aligns named components to the deployment order.
 
-**Action chunking features**: The client maintains a local action queue and merges overlapping chunks using configurable aggregation (weighted_average: 0.3×old + 0.7×new, latest_only, average, conservative). Real-Time Chunking (RTC) adds a guidance term during flow-matching denoising for chunk-to-chunk consistency.
-
-**Security**: Pickle-over-gRPC is a known critical vulnerability ([CVE-2026-25874](https://github.com/huggingface/lerobot/issues/3047), CVSS 9.3/9.8, filed 2026-02-27). Three of four `AsyncInference` RPC handlers pass attacker-controlled bytes into `pickle.loads()` with `# nosec` markers. No authentication, no TLS by default. The [strands-labs/robots](https://github.com/strands-labs/robots/issues/4257) project cannot build a thin gRPC client because the wire format is pickle, not structured protobuf. They tested v0.6.1 and confirmed pickle is still the wire format on both directions.
-
-**Planned replacement** ([PR #3048](https://github.com/huggingface/lerobot/pull/3048)): A `safe_serialization.py` module replaces pickle with a binary wire format: `[4-byte JSON length][JSON metadata][safetensors tensor data]`. Three serialization pairs: policy config (JSON-only), observations (safetensors + JSON metadata preserving numpy/torch types), actions (safetensors + JSON for timestamps/timesteps). The gRPC service definition and protobuf `bytes` fields remain unchanged — only the payload encoding inside them changes. This is a security fix, not an interoperability fix: the wire format becomes safe to deserialize but remains structurally opaque (a length-prefixed binary blob, not typed protobuf fields). A client still cannot inspect the proto schema to understand what the server expects.
-
-**Status**: PR #3048 has been open and unmerged for ~7 months (since 2026-02-27). v0.6.0 (July 2026) shipped without it. The [v0.7.0 roadmap](https://github.com/huggingface/lerobot/issues/3832) lists it as team item "RUN-04: Secure and converge remote inference" — not yet started.
-
-**Contrast with OpenPI/vLLM-Omni/SGLang**: LeRobot's PolicyServer is designed for single-robot, single-client deployment. No batching, no multi-model, no multiplexing. The processing pipeline comes from the checkpoint's serialized JSON files, not from server-side adapter code. The other servers use HTTP/WebSocket with msgpack- or JSON-encoded payloads — language-agnostic and inspectable, though with their own interoperability issues (three msgpack numpy dialects, see [deployment-topology.md Section 3.1](deployment-topology.md)).
-
-Source: [LeRobot async inference docs](https://huggingface.co/docs/lerobot/en/async), [HF Blog — Async Robot Inference](https://huggingface.co/blog/async-robot-inference), [LeRobot RTC docs](https://huggingface.co/docs/lerobot/rtc), [CVE-2026-25874](https://github.com/huggingface/lerobot/issues/3047), [PR #3048](https://github.com/huggingface/lerobot/pull/3048), [v0.7.0 roadmap](https://github.com/huggingface/lerobot/issues/3832), [strands-labs/robots #4257](https://github.com/strands-labs/robots/issues/4257)
+Sources: [v0.7.0 server](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/remote_inference/server.py), [policy runner](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/inference/policy_runner.py), [rollout client setup](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/rollout/context.py). See the [December source trace](2026-12-02-lerobot-remote-refresh.md) for the checkpoint and protocol details. We did not run a deployment.
 
 ### Normalization details
 
@@ -248,22 +240,20 @@ Normalization is stored in two layers:
 ### Validation at load time
 
 - `validate_visual_features_consistency()` checks dataset camera names against policy expectations. Suggests `--rename_map` on mismatch.
-- No action dimension validation at load time — mismatch discovered at first forward pass.
-- No normalization compatibility check — wrong strategy silently degrades.
-- No embodiment check — `robot_type` is a free-form string with no validation.
+- Remote v0.7.0 checks the declared action shape and validates output width during warmup; when the checkpoint declares component names, the server checks their order too.
+- The server applies saved normalization but does not verify that live robot calibration matches the training data. The deployment's optional `robot_type` is not a structured embodiment check.
 
 Source: [LeRobot v3 dataset docs](https://huggingface.co/docs/lerobot/lerobot-dataset-v3), [data-formats survey section 1](data-formats-at-interfaces.md)
 
 ### Gaps relative to CheckpointDescriptor / InferenceServerDescriptor
 
-- **No action semantics**: `output_features` declares shape `[7]` but not what each dimension means.
+- **Partial action semantics**: `output_features` declares shape; supported policy configs can preserve names from the training dataset. Names do not describe per-component units, frames, or representation.
 - **No camera role annotations**: camera slot names (e.g., `base_0_rgb`, `left_wrist_0_rgb`) follow a naming convention but lack formal role metadata.
 - **No embodiment reference**: nothing in the config declares which robot(s) this checkpoint was trained on. Robot identity only appears in HF model card tags (e.g., `robot:Franka-Panda`).
 - **No fine-tuning lineage in config**: `base_model` lives in the HF model card, not in `config.json`.
 - **Schema varies by architecture**: `Pi0Config`, `DiffusionConfig`, and `ACTConfig` have different field sets with no common base schema.
 - **Pipeline steps are runtime-bound**: `registry_name` values require LeRobot Python to resolve. Not a standalone spec.
-- **No server introspection**: the PolicyServer has no capability discovery endpoint. The client must know what policy to load.
-- **Wire format is opaque**: pickle-serialized gRPC payloads prevent cross-language clients and pose security risks (CVE-2026-25874). The planned replacement ([PR #3048](https://github.com/huggingface/lerobot/pull/3048)) fixes security but keeps the format opaque — safetensors+JSON inside `bytes` fields, not typed protobuf messages. Still unmerged after 7 months.
+- **Deployment-specific protocol**: v0.7.0 exposes discovery and admission checks, but its Zenoh protocol is distinct from the OpenPI-compatible WebSocket interfaces.
 
 ---
 
@@ -339,7 +329,7 @@ Source: [deployment-topology survey section 3](deployment-topology.md)
 
 ### Concept name
 
-Checkpoint config + action metadata endpoint — SGLang is the only server with an explicit metadata introspection API.
+Checkpoint config plus an HTTP endpoint for action metadata.
 
 ### How VLA models are configured
 
@@ -419,7 +409,7 @@ This endpoint returns a rich JSON object about the loaded model. Response struct
 }
 ```
 
-This is the **only introspection API** across all surveyed servers. It allows a client to programmatically discover what the server expects without prior knowledge. Notable: it distinguishes `action_dim` (actual) from `padded_action_dim` (zero-padded maximum), declares `action_type` ("continuous"), and exposes server capabilities (which API surfaces are available).
+Clients can query the expected inputs and outputs. The response distinguishes `action_dim` from `padded_action_dim`, declares `action_type`, and lists available API surfaces. LeRobot v0.7.0 offers a separate discovery interface over Zenoh.
 
 The `/v1/actions/generations` response also includes structured output metadata: `data[].action.type`, `data[].action.dtype`, `data[].action.shape` `[horizon, dim]`, `data[].action.values`, plus `usage` with `batch_size`, `action_horizon`, `action_dim`, `denoise_steps`.
 
@@ -592,24 +582,24 @@ The **profile selection pattern** (matching model requirements to available hard
 | **Base model / lineage** | `base_model` | N/A | N/A (in card) | N/A | N/A | N/A | N/A | N/A | N/A |
 | **Input tensor shapes** | No | `input_features` | `input_shapes` | From checkpoint `input_features` | processor config | checkpoint config | ONNX graph | Yes | No |
 | **Output tensor shapes** | No | `output_features` | `output_shapes` | From checkpoint `output_features` | processor config | `action_dim` | ONNX graph | Yes | No |
-| **Action chunk horizon** | No | `n_action_steps` | `n_action_steps` / `horizon` | Client-set `actions_per_chunk` | N/A | `action_horizon` | N/A | N/A | No |
-| **Action semantics (what dims mean)** | No | No | No | No | No | No | **Yes** (`kind`, `element_names`) | No | No |
+| **Action chunk horizon** | No | `n_action_steps` | `n_action_steps` / `horizon` | Prediction and execution steps | N/A | `action_horizon` | N/A | N/A | No |
+| **Action semantics (what dims mean)** | No | No | Optional ordered component names | Ordered names and convention labels | No | No | **Yes** (`kind`, `element_names`) | No | No |
 | **Normalization strategy** | No | `normalization_mapping` | `normalization_mapping` | **Yes** (`policy_preprocessor.json` step config) | code | code | Baked into graph | No | No |
 | **Normalization stats** | No | `norm_stats.json` | processor safetensors | **Yes** (processor safetensors, loaded by pipeline) | `_build_norm_buffers` | code | Baked into graph | No | No |
 | **Processing pipeline** | No | Code | Code | **Yes** (`policy_preprocessor.json` + `policy_postprocessor.json`) | Code | Code | Baked into graph | No | No |
 | **Camera slot names** | No | `input_features` | `input_features` | From checkpoint + client `rename_map` | processor | `camera_names` | N/A | No | No |
 | **Camera roles (wrist/world)** | No | Code only | Naming convention | Naming convention | Code only | Naming convention | N/A | No | No |
 | **Supported embodiments** | No | Code (class name) | No | No | Code (class name) | No | `--embodiment_tag` | No | No |
-| **Server introspection API** | N/A | **No** | N/A | **No** (client configures server) | **No** | **Yes** (`/v1/actions/metadata`) | Via Triton | N/A | N/A |
+| **Server introspection API** | N/A | **No** | N/A | **Yes** (v0.7.0 Zenoh `describe`) | **No** | **Yes** (`/v1/actions/metadata`) | Via Triton | N/A | N/A |
 | **Deployment hardware profile** | No | No | No | No | No | No | No | No | **Yes** |
 
 ### Key findings
 
 1. **LeRobot's `config.json` + processing pipelines are the richest existing checkpoint metadata** — `config.json` contains normalization strategy, feature shapes, action chunk parameters, and camera slot names. The `policy_preprocessor.json` / `policy_postprocessor.json` files go further, serializing the full inference-time processing chain as ordered step lists with companion safetensors for learned statistics. But there is no formal schema, no action semantics, no embodiment reference, and the pipeline step names are bound to LeRobot's Python runtime.
 
-2. **SGLang's `/v1/actions/metadata` is the only server introspection API** — returning structured metadata including `input` (image_keys, image_size, state_dim), `output` (action_type, action_horizon, action_dim, padded_action_dim, dtype), `capabilities` (which API surfaces are available), and runtime config. This is the closest existing implementation to an InferenceServerDescriptor. But it omits action semantics (what each dimension means), normalization details, and supported embodiments. LeRobot's PolicyServer has no introspection — it inverts the pattern (client configures server).
+2. **SGLang and LeRobot v0.7.0 expose different discovery interfaces.** SGLang describes action type, dimensions, horizon, and API capabilities. LeRobot adds ordered feature schemas, timing, and artifact identity, and checks compatibility at admission. Neither interface exposes per-component physical semantics or structured embodiment compatibility.
 
-3. **LEAPP's tensor semantics are the only action semantics metadata** — `kind`, `element_names`, and extensible `extra` fields. But they're NVIDIA-specific, don't survive ONNX export, and don't cover observation/camera semantics.
+3. **LEAPP exposes structured tensor semantics in the bundle** through `kind`, `element_names`, and `extra` fields. These annotations do not survive in the exported ONNX graph and do not cover camera roles. LeRobot's convention labels support equality checks but do not express the same physical meaning.
 
 4. **Adapter transforms are the biggest gap across all communities** — the robot-specific transforms (camera remapping, joint sign flips, gripper conversion) that determine whether a checkpoint actually works with a given robot are hardcoded as Python constants in every server implementation, with no declarative representation anywhere. LeRobot's serialized pipelines partially address this for normalization and tokenization, but camera remapping and joint reordering are still handled via the client-provided `rename_map` (a flat dict, not a rich descriptor).
 

@@ -1,6 +1,6 @@
 # Descriptor Survey — TrainingConfigDescriptor & DataConversionDescriptor
 
-**Date**: 2026-09-21
+**Date**: 2026-09-21; Isaac and LeRobot refresh 2026-12-02
 **Scope**: How existing communities represent training pipeline configuration and dataset format conversion. Maps to our `TrainingConfigDescriptor` (data pipeline choices, normalization strategy, action representation) and `DataConversionDescriptor` (feature mapping, format bridging, action space unification).
 **Method**: Source code analysis, cross-referencing with inference-side surveys (descriptor-survey-action.md, descriptor-survey-transform-mapping.md, descriptor-survey-checkpoint-server.md), community documentation.
 
@@ -501,6 +501,12 @@ fog_rtx is a dataset management library for robotics, providing:
 
 ---
 
+### 6. GR00T reference converter and LeRobot direct recording
+
+The [GR00T reference converter](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/scripts/convert_hdf5_to_lerobot.py) checks accepted HDF5 recording profiles, resolves required fields in strict inspection, and records a source checksum and manifest for manifested inputs. The [writer](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/src/e2e_robot_workflows/gr00t/lerobot_writer.py) uses workflow-local joint configurations to reorder columns by name and exports their names in GR00T's LeRobot v2.1 metadata. That checks ordering against its configuration, not physical units, signs, frames, or the training recipe's requirements. See the [workflow notes](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) for versions and artifact evidence.
+
+The [LeRobot v0.7.0 simulated robot recorder](https://github.com/huggingface/lerobot/blob/v0.7.0/docs/source/simulation.mdx) can write LeRobot data directly without converting HDF5. The environment supplies the feature and control conventions. This is a separate path from training GR00T on converted recordings.
+
 ## Cross-Community Comparison
 
 ### Training config — property coverage
@@ -619,25 +625,25 @@ DataConversionDescriptor
 - Stats computation: LeRobot (automatic during conversion)
 - Single-source-of-truth: Rosetta design principle (same YAML for record + convert + deploy)
 
-### What's missing from ALL communities
+### Remaining gaps across the surveyed workflows
 
-1. **Declarative cross-format conversion** — every conversion is hardcoded Python per source/target pair. OXE has 70+ per-dataset transform scripts; LeRobot has per-format converter scripts. No community has a portable conversion config.
+1. **Portable conversion configuration.** Rosetta and the GR00T reference converter support workflow-specific configuration. OXE and LeRobot still use per-dataset or per-format code for many conversions. We found no shared representation that transfers these mappings between the surveyed tools.
 
 2. **Action space unification metadata** — OXE standardized on 7-DOF EE delta but the mapping from each robot's native space is hardcoded per dataset. No declarative format describes how to map native actions to a target representation.
 
-3. **Training-to-checkpoint lineage** — what robot-specific transforms were used during training (sign flips, gripper conversion, camera mapping) is lost when the checkpoint is saved. The checkpoint stores normalization stats but not the adapter logic.
+3. **Training-to-checkpoint lineage.** LeRobot saves its processors and normalization statistics; supported v0.7.0 policies can also carry ordered action names and language recipe settings. Robot-specific camera aliases and physical adaptation are not necessarily part of the checkpoint. See the [LeRobot source trace](2026-12-02-lerobot-remote-refresh.md).
 
-4. **Dataset compatibility declaration** — no community declares which datasets are compatible with which training configs or target robots. Compatibility is discovered at runtime (shape mismatch errors).
+4. **Dataset compatibility declaration.** The GR00T converter checks recording profiles, but can emit a dataset without action groups the supplied training recipe requires. These checks do not establish dataset, policy, and robot compatibility together.
 
-5. **Conversion validation** — no community validates that a conversion preserves semantic correctness (e.g., that joint ordering is preserved, that sign conventions match). Validation is manual.
+5. **Conversion validation.** GR00T checks named joint reordering and vector widths. Those checks do not establish sign, unit, or frame equivalence.
 
-6. **Provenance chain** — when a dataset has been converted through multiple formats (RLDS → HDF5 → LeRobot v2 → LeRobot v3), the conversion history and applied transforms are not tracked.
+6. **Provenance chain.** GR00T records source lineage for one manifested conversion. We did not find a shared record of transformations across multiple conversion tools.
 
 ### Key findings
 
-1. **Training configs are richer than checkpoint metadata** — the training config fully specifies the data pipeline (transforms, normalization, camera selection, action representation), but most of this information is lost when the checkpoint is saved. This is a major source of interoperability problems: the inference server must independently reconstruct what the training pipeline did.
+1. **Checkpoints preserve some training choices.** LeRobot's server can load the saved pipeline; format and processor behavior remain LeRobot-specific. The checkpoint does not establish that the source dataset and deployment hardware share the same physical conventions.
 
-2. **GR00T has the most explicit training-to-deployment link** — `EmbodimentTag` connects training config, checkpoint, and deployment adapter. No other community has this cross-artifact linking.
+2. **Frameworks link training and deployment in different ways.** GR00T uses `EmbodimentTag`; supported LeRobot policies can preserve dataset action names in the checkpoint and validate them against the server's declared order.
 
 3. **Rosetta's single-source-of-truth principle is the right design pattern** — using the same descriptor for recording, conversion, and deployment prevents train-serve skew. But Rosetta only covers transport-level mapping, not semantic transforms.
 
