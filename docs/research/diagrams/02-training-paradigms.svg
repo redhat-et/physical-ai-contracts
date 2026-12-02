@@ -391,7 +391,7 @@
     <rect width="1380" height="55" rx="6" fill="#eaf7ea" stroke="#27ae60" stroke-width="1"/>
     <text x="15" y="18" font-size="10" font-weight="bold" fill="#27ae60">Shared Sim Stack</text>
     <text x="15" y="35" font-size="8.5" fill="#2c3e50">RL, SDG, and Eval all orchestrate the same logical sim stack (Policy Server → Embodiment Adapter → Robot Controller → Simulator).</text>
-    <text x="15" y="48" font-size="8.5" fill="#2c3e50">The semantic metadata gaps (ActionSemantics, ObsSemantics, EmbodimentMapping) affect all three modes — fixing them once benefits the entire workflow.</text>
+    <text x="15" y="48" font-size="8.5" fill="#2c3e50">These modes share metadata needs: units, frames, camera roles, and the mapping from policy outputs to physical joints.</text>
   </g>
 
   <g transform="translate(60, 630)">
@@ -402,10 +402,11 @@
   </g>
 
   <g transform="translate(60, 700)">
-    <rect width="1380" height="55" rx="6" fill="#fff8ee" stroke="#e67e22" stroke-width="1"/>
+    <rect width="1380" height="65" rx="6" fill="#fff8ee" stroke="#e67e22" stroke-width="1"/>
     <text x="15" y="18" font-size="10" font-weight="bold" fill="#e67e22">Data Objects at Boundaries</text>
     <text x="15" y="35" font-size="8.5" fill="#2c3e50">Inputs: Dataset (IL), BaseModel (IL+RL), Reward Function (RL), Env Assets + TaskSpec (SDG+Eval), Checkpoint (Eval), BenchmarkSpec (Eval)</text>
-    <text x="15" y="48" font-size="8.5" fill="#2c3e50">Outputs: Checkpoint with ActionSemantics + ObsSemantics (IL+RL), Episodes with ActionSemantics + ObsSemantics (SDG), EvalResults (Eval)</text>
+    <text x="15" y="48" font-size="8.5" fill="#2c3e50">Outputs: checkpoints (IL + RL), episodes (SDG), evaluation results (Eval).</text>
+    <text x="15" y="60" font-size="8.5" fill="#2c3e50">Checkpoints can retain processors and ordered action names. Datasets can list joint names and source lineage. Units, frames, and camera roles may still be missing.</text>
   </g>
 
 </svg>

@@ -202,7 +202,7 @@
     <line x1="20" y1="34" x2="440" y2="34" stroke="#b0bec5" stroke-opacity="0.5"/>
     <text x="230" y="50" text-anchor="middle" font-size="9" fill="#5a6a7a">Bridges model I/O semantics to robot physical interfaces</text>
     <text x="230" y="63" text-anchor="middle" font-size="8" fill="#8fa4b8">Action conversion (IK, frame transform), sensor → observation mapping</text>
-    <text x="230" y="75" text-anchor="middle" font-size="8" font-style="italic" fill="#c0392b">Configured by: ActionSemantics + ObsSemantics + EmbodimentMapping</text>
+    <text x="230" y="75" text-anchor="middle" font-size="8" font-style="italic" fill="#c0392b">Needs action, observation, and embodiment metadata</text>
   </g>
 
   <!-- ============================================ -->
@@ -217,7 +217,7 @@
     <text x="65" y="12" text-anchor="middle" font-size="8" font-weight="bold" fill="#c0392b">ActionSemantics</text>
     <text x="65" y="23" text-anchor="middle" font-size="6.5" fill="#c0392b">Repr type, units, frames,</text>
     <text x="65" y="33" text-anchor="middle" font-size="6.5" fill="#c0392b">action groups, norm strategy</text>
-    <text x="65" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO STANDARD</text>
+    <text x="65" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO SHARED CONVENTION</text>
   </g>
 
   <!-- ObsSemantics gap arrow (starts just below ActionSemantics origin) -->
@@ -227,7 +227,7 @@
     <text x="65" y="12" text-anchor="middle" font-size="8" font-weight="bold" fill="#c0392b">ObsSemantics</text>
     <text x="65" y="23" text-anchor="middle" font-size="6.5" fill="#c0392b">Camera roles, extrinsics,</text>
     <text x="65" y="33" text-anchor="middle" font-size="6.5" fill="#c0392b">intrinsics, proprio encoding</text>
-    <text x="65" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO STANDARD</text>
+    <text x="65" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO SHARED CONVENTION</text>
   </g>
 
   <!-- ============================================ -->
@@ -241,7 +241,7 @@
     <text x="70" y="12" text-anchor="middle" font-size="8" font-weight="bold" fill="#c0392b">EmbodimentMapping</text>
     <text x="70" y="23" text-anchor="middle" font-size="6.5" fill="#c0392b">Joint ordering, IK config,</text>
     <text x="70" y="33" text-anchor="middle" font-size="6.5" fill="#c0392b">sensor-to-obs mapping</text>
-    <text x="70" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO STANDARD</text>
+    <text x="70" y="43" text-anchor="middle" font-size="7" font-weight="bold" fill="#c0392b">NO SHARED CONVENTION</text>
   </g>
 
   <!-- RobotDescription from Robot Asset Store to Adapter -->
@@ -253,7 +253,7 @@
 
   <!-- ============================================ -->
   <!-- NETWORK BOUNDARY: Policy Engine <-> Robot    -->
-  <!-- Protocol: OpenPI WebSocket                   -->
+  <!-- OpenPI and LeRobot are alternative protocols -->
   <!-- ============================================ -->
 
   <!-- TrajectoryCommand down: Adapter -> Robot Client (right channel) -->
@@ -273,8 +273,10 @@
   </g>
 
   <!-- Protocol annotations: multiple competing protocols -->
-  <text x="350" y="514" text-anchor="end" font-size="9" fill="#8b5cf6" font-style="italic">OpenPI WebSocket / HTTP</text>
-  <text x="350" y="527" text-anchor="end" font-size="9" fill="#5a6a7a" font-style="italic">LeRobot gRPC (pickle)</text>
+  <text x="350" y="502" text-anchor="end" font-size="9" fill="#8b5cf6" font-style="italic">OpenPI WebSocket / HTTP</text>
+  <text x="350" y="515" text-anchor="end" font-size="9" fill="#5a6a7a" font-style="italic">LeRobot v0.7: Zenoh + MessagePack</text>
+  <text x="350" y="528" text-anchor="end" font-size="8" fill="#5a6a7a">Discover (describe), then request admission</text>
+  <text x="350" y="540" text-anchor="end" font-size="8" fill="#5a6a7a">Server checks declared schema, rate, and convention label</text>
 
   <!-- ============================================ -->
   <!-- Robot Client (protocol bridge)               -->
@@ -282,7 +284,7 @@
   <g transform="translate(450, 540)">
     <rect width="300" height="35" rx="8" fill="url(#block-grad)" stroke="#8fa4b8" stroke-width="1"/>
     <text x="150" y="15" text-anchor="middle" font-size="11" font-weight="bold" fill="#2c3e50">Robot Policy Client</text>
-    <text x="150" y="28" text-anchor="middle" font-size="8" fill="#8fa4b8">OpenPI client + ROS 2 bridge</text>
+    <text x="150" y="28" text-anchor="middle" font-size="8" fill="#5a6a7a">LeRobot: camera aliases and named joint alignment</text>
   </g>
 
   <!-- Protocol annotation: ROS 2 -->
