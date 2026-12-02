@@ -21,7 +21,7 @@ The hypothesis is that machine-readable metadata on artifacts can make compatibi
 
 ## Research findings
 
-The `research/` directory contains our prior art survey and analysis. Key findings so far:
+The [`docs/research/`](docs/research/) directory contains our prior art survey and analysis. Key findings so far:
 
 **No community has complete metadata for any artifact type.** Each community (LeRobot, OpenPI, GR00T, ROS 2, URDF, etc.) covers some properties and leaves others implicit or hardcoded. The gaps compound at component boundaries.
 
@@ -31,18 +31,18 @@ The `research/` directory contains our prior art survey and analysis. Key findin
 - **Extensions to existing specs** — filling identified gaps in community schemas (e.g., adding action semantics and embodiment references to LeRobot `info.json`; structured robotics fields in HF model/dataset cards; joint-to-action-index mapping annotations for URDF/OpenUSD)
 - **Integration/packaging specs** — how and where metadata attaches to artifacts (e.g., OCI artifact labels, model registry metadata, server introspection APIs)
 
-See `research/survey/descriptor-data-model.md` for the full descriptor type inventory, community coverage matrix, and gap analysis.
+See the [descriptor data model](docs/research/survey/descriptor-data-model.md) for the full descriptor type inventory, community coverage matrix, and gap analysis.
 
 ## Repository structure
 
 ```text
-research/               — Background research and analysis
-  survey/               — Prior art survey files (per-community, per-descriptor-type)
-  diagrams/             — Architecture and ecosystem diagrams
+docs/                   — Documentation
+  research/             — Background research and analysis
+    survey/             — Prior art survey files (per-community, per-descriptor-type)
+    diagrams/           — Architecture and ecosystem diagrams
 specs/                  — Schema definitions (empty — waiting for research to complete)
   drafts/               — Work-in-progress schemas
 sdk/                    — Python SDK (empty — waiting for design phase)
-docs/                   — Documentation
 ```
 
 ## License
