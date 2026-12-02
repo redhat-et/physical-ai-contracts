@@ -121,7 +121,7 @@ Additional stats files:
 
 ## 3. RLDS / Open X-Embodiment (OXE)
 
-**Source**: [RLDS GitHub](https://github.com/google-research/rlds), [OXE paper](https://arxiv.org/abs/2310.08864)
+**Sources**: [RLDS GitHub](https://github.com/google-research/rlds), [OXE paper](https://arxiv.org/abs/2310.08864), [TFDS split metadata](https://www.tensorflow.org/datasets/splits#slicing_and_metadata)
 
 ### DatasetDescriptor equivalent
 
@@ -157,7 +157,7 @@ RLDS episodes have implicit structure through `is_first`/`is_last`/`is_terminal`
 ### What's implicit
 
 - Robot type / embodiment (in documentation, not structured metadata)
-- Action space semantics (OXE normalizes to 7-DOF but original semantics lost)
+- Source-specific action semantics (the common 7-DOF `action` can omit distinctions; a dataset can retain `raw_action` alongside it)
 - Camera naming (varies per source dataset)
 - Normalization (pipeline step, not metadata)
 
@@ -346,7 +346,7 @@ Dataset-level metadata (no info.json equivalent), camera roles (inferred from ob
 | **Camera naming** | ✓ feature keys | ✓ + video key remapping | ✓ feature keys | ✗ | ✗ | ✗ (in docs) | ✓ naming pattern | ✓ obs keys |
 | **Camera roles** | ✗ | ✗ (remap, not roles) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | **FPS / control frequency** | ✓ fps field | ✓ (LeRobot-based) | ✗ | ✗ | ✗ | ✗ (in docs: 5Hz) | ✗ | ✗ |
-| **Splits** | ✓ splits dict | ✓ | ✓ cr:Split | Partial | ✓ cr:Split | ✗ | ✗ | ✓ (suite-based) |
+| **Splits** | ✓ splits dict | ✓ | ✓ TFDS `builder.info.splits` | Partial | ✓ cr:Split | ✗ | ✗ | ✓ (suite-based) |
 | **License** | Via HF card | Via HF card | ✗ | ✓ | ✓ | CC-BY-4.0 (docs) | ✗ | ✗ |
 | **Provenance / lineage** | ✗ | ✗ | ✗ | ✗ | ✓ PROV-O (v1.1) | ✗ | ✗ | ✗ |
 | **Normalization strategy** | ✗ (stats only) | ✗ (stats only) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
@@ -473,7 +473,7 @@ Conversion logic exists as hardcoded scripts. Key properties to declare:
 
 **2. GR00T's `modality.json` demonstrates the metadata gap.** NVIDIA had to add a supplementary file on top of LeRobot because the base format lacks semantic array splitting and camera remapping. This validates that the gap is real and felt by major players.
 
-**3. RLDS/OXE proved cross-embodiment datasets work but solved it by normalizing, not by describing.** OXE's approach was to convert all datasets to a common 7-DOF format, losing original action semantics. A descriptor approach would preserve original semantics while enabling cross-embodiment compatibility checking.
+**3. OXE uses a common 7-DOF action representation for cross-embodiment training.** The normalized `action` can omit source-specific meaning, while a dataset can retain `raw_action` alongside it. Keeping raw values still leaves consumers to find out what each dimension means.
 
 **4. Croissant is the right layer for governance metadata but lacks robotics primitives.** Provenance, licensing, and data use policies are well-handled by Croissant. Temporal structure, action spaces, and embodiment are not. A Croissant robotics extension is theoretically possible but no one has started, and adoption by the robotics community is uncertain.
 

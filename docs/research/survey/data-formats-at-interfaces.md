@@ -379,9 +379,7 @@ Source: [GR00T E2E workflow docs](https://docs.nvidia.com/learning/physical-ai/g
 
 ### LeIsaac (native Isaac Lab ↔ LeRobot integration)
 
-As of November 2026, **LeIsaac** is the official imitation-learning simulation playground integrated into LeRobot's EnvHub. Provides `isaaclab2lerobotv3.py` for direct conversion. State machine scripted policies enable fully automated data collection without teleoperation.
-
-Source: [LeIsaac GitHub](https://github.com/lightwheelai/leisaac), [Seeed blog](https://www.seeedstudio.com/blog/2026/07/08/seeed-rebot-arm-successfully-integrates-with-lerobot-v0-6-0-completing-the-robot-learning-loop-in-nvidia-isaac-simulation/)
+LeIsaac announced its [LeRobot EnvHub integration](https://huggingface.co/docs/lerobot/en/envhub_leisaac) on [November 26, 2025](https://github.com/LightwheelAI/leisaac#news-). Its [`isaaclab2lerobotv3.py` script](https://github.com/LightwheelAI/leisaac/blob/main/scripts/convert/isaaclab2lerobotv3.py) converts Isaac Lab recordings to LeRobot v3. The [state machine data generation module](https://lightwheelai.github.io/leisaac/docs/features/state_machine) generates trajectories without teleoperation for supported tasks.
 
 ### GR00T flavor
 

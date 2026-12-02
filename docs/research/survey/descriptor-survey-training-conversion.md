@@ -68,17 +68,17 @@ Policy config — Python dataclasses serialized as `config.json` in checkpoint d
 
 - **Camera selection**: Determined by `input_features` keys matching `observation.images.*`. If dataset has cameras not in `input_features`, they're ignored. `validate_visual_features_consistency()` warns on mismatch and suggests `--rename_map`.
 - **Normalization strategy**: Declared per-modality in `normalization_mapping`. Stats computed from dataset during training via `compute_stats.py`, stored as `stats.json` or processor safetensors.
-- **Action representation**: Not declared in config — determined by dataset. No explicit field for delta vs. absolute or rotation format.
+- **Action representation**: The base feature config lists shapes and types, not the semantics of the dataset's stored actions. π₀'s `use_relative_actions` flag enables `RelativeActionsProcessorStep` for relative actions before inference or training and `AbsoluteActionsProcessorStep` to convert predictions back to absolute actions.
 - **Data augmentation**: Image augmentation via `ImageTransforms` (random crop, color jitter, brightness/contrast). Enabled via `training.image_transforms` Hydra config.
 
 #### What's implicit
 
 - Which joints are used and in what order — determined by dataset, not config
-- Action representation type (EE delta vs. joint position) — determined by dataset
+- Stored action semantics (e.g., Cartesian vs. joint space, rotation format) come from the dataset or its documentation
 - Sign flips, gripper conversion — not handled in generic training pipeline
 - Robot-specific data transforms — via processor pipeline code, not config
 
-**Sources**: [LeRobot train.py](https://github.com/huggingface/lerobot/blob/main/lerobot/scripts/train.py), [LeRobot Pi0Config](https://github.com/huggingface/lerobot/blob/main/src/lerobot/policies/pi0/configuration_pi0.py)
+**Sources**: [LeRobot train.py](https://github.com/huggingface/lerobot/blob/main/src/lerobot/scripts/lerobot_train.py), [LeRobot Pi0Config](https://github.com/huggingface/lerobot/blob/main/src/lerobot/policies/pi0/configuration_pi0.py), [LeRobot π₀ processor pipeline](https://github.com/huggingface/lerobot/blob/main/src/lerobot/policies/pi0/processor_pi0.py)
 
 ---
 
@@ -512,7 +512,7 @@ fog_rtx is a dataset management library for robotics, providing:
 | Output features (shapes) | ✓ `output_features` | ✓ `BaseModelConfig` | ✓ `modality.json` | ✓ `ActionsCfg` | ✗ |
 | Normalization strategy | ✓ `normalization_mapping` | ✓ `use_quantile_norm` | ✓ per-group config | ✓ `normalize_obs` | ✗ |
 | Normalization stats | ✓ `stats.json` + processor | ✓ `norm_stats.json` | ✓ `statistics.json` | ✗ (online) | ✗ |
-| Action representation | ✗ (from dataset) | ✗ (from transforms) | ✓ `ActionRepresentation` | ✓ `ActionTermCfg` | ✗ |
+| Action representation | Partial (optional relative/absolute conversion in processor pipeline) | ✗ (from transforms) | ✓ `ActionRepresentation` | ✓ `ActionTermCfg` | ✗ |
 | Action chunk config | ✓ `chunk_size`, `n_action_steps` | ✓ `action_horizon` | ✓ embodiment tag | ✗ (step-based) | ✗ |
 | Camera selection | ✓ `input_features` keys | ✓ `repack_transforms` | ✓ `video` in modality.json | ✓ `SensorCfg` | ✗ |
 | Data augmentation | ✓ `image_transforms` | ✓ augmax config | ✓ crop/resize config | ✓ domain randomization | ✗ |

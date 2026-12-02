@@ -58,7 +58,7 @@ We surveyed 20+ existing schemas and metadata standards across the Physical AI s
 
 ### Descriptor data model
 
-The survey informed a bottom-up descriptor data model with 14 types organized across inference and training:
+The survey informed a bottom-up descriptor data model with 15 types organized across inference and training:
 
 | Tier | Inference side | Training side |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Full details: [descriptor-data-model.md](descriptor-data-model.md)
 
 | File | Lines | Content |
 |---|---|---|
-| [descriptor-data-model.md](descriptor-data-model.md) | 590 | **Primary deliverable.** 14 descriptor types with survey-informed properties, composition map, coverage matrix (descriptor × community), cross-cutting findings, and spec work recommendations. |
+| [descriptor-data-model.md](descriptor-data-model.md) | 594 | **Primary deliverable.** 15 descriptor types with survey-informed properties, composition map, coverage matrix (descriptor × community), cross-cutting findings, and spec work recommendations. |
 
 ### Per-descriptor-type surveys
 

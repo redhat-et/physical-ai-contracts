@@ -3,7 +3,7 @@
 
 Usage:
     python build.py                  # Process all SVGs in this directory
-    python build.py 01-logical.svg   # Process specific file(s)
+    python build.py 01-logical-blocks.svg  # Process specific file(s)
     python build.py --check          # Verify SVGs use shared styles (no modification)
     python build.py --render         # Also render PNGs via cairosvg
 """
@@ -26,10 +26,12 @@ STYLE_MARKER_END = "<!-- SHARED-STYLE-END -->"
 
 
 def load_shared_defs() -> str:
+    """Read the shared SVG definitions without surrounding whitespace."""
     return DEFS_FILE.read_text().strip()
 
 
 def load_shared_css() -> str:
+    """Read the shared diagram stylesheet without surrounding whitespace."""
     return CSS_FILE.read_text().strip()
 
 
@@ -48,7 +50,7 @@ def inject_styles(svg_content: str) -> str:
     if DEFS_MARKER_START in svg_content:
         svg_content = re.sub(
             rf"{re.escape(DEFS_MARKER_START)}.*?{re.escape(DEFS_MARKER_END)}",
-            defs_block,
+            lambda _: defs_block,
             svg_content,
             flags=re.DOTALL,
         )
@@ -57,7 +59,7 @@ def inject_styles(svg_content: str) -> str:
         if re.search(r"<defs[^>]*>.*?</defs>", svg_content, re.DOTALL):
             svg_content = re.sub(
                 r"<defs[^>]*>.*?</defs>",
-                f"<defs>\n{defs_block}\n</defs>",
+                lambda _: f"<defs>\n{defs_block}\n</defs>",
                 svg_content,
                 count=1,
                 flags=re.DOTALL,
@@ -65,7 +67,7 @@ def inject_styles(svg_content: str) -> str:
         else:
             svg_content = re.sub(
                 r"(<svg[^>]*>)",
-                rf"\1\n<defs>\n{defs_block}\n</defs>",
+                lambda match: f"{match.group(1)}\n<defs>\n{defs_block}\n</defs>",
                 svg_content,
                 count=1,
             )
@@ -73,7 +75,7 @@ def inject_styles(svg_content: str) -> str:
     if STYLE_MARKER_START in svg_content:
         svg_content = re.sub(
             rf"{re.escape(STYLE_MARKER_START)}.*?{re.escape(STYLE_MARKER_END)}",
-            style_block,
+            lambda _: style_block,
             svg_content,
             flags=re.DOTALL,
         )
@@ -84,7 +86,7 @@ def inject_styles(svg_content: str) -> str:
         else:
             svg_content = re.sub(
                 r"(<svg[^>]*>)",
-                rf"\1\n{style_block}",
+                lambda match: f"{match.group(1)}\n{style_block}",
                 svg_content,
                 count=1,
             )
@@ -125,20 +127,35 @@ def render_png(svg_path: Path) -> None:
 
 
 def get_svg_files(args: list[str]) -> list[Path]:
-    """Get SVG files to process — from args or all in diagram dir."""
-    if args:
-        return [DIAGRAM_DIR / a for a in args]
-    return sorted(DIAGRAM_DIR.glob("*.svg"))
+    """Resolve selected SVGs and require them to be files inside the diagram directory."""
+    root = DIAGRAM_DIR.resolve()
+    names = args or [path.name for path in sorted(root.glob("*.svg"))]
+    files = []
+    for name in names:
+        relative = Path(name)
+        if relative.is_absolute():
+            raise ValueError(f"Expected a path relative to the diagram directory: {name}")
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError(f"Path is outside the diagram directory: {name}")
+        if path.suffix != ".svg" or not path.is_file():
+            raise ValueError(f"Not an existing SVG file: {name}")
+        files.append(path)
+    return files
 
 
-def main():
+def main() -> None:
+    """Check, update, or render the selected diagrams."""
     parser = argparse.ArgumentParser(description="Inject shared styles into diagram SVGs")
-    parser.add_argument("files", nargs="*", help="SVG files to process (default: all)")
+    parser.add_argument("files", nargs="*", help="SVG files relative to the diagram directory (default: all)")
     parser.add_argument("--check", action="store_true", help="Check without modifying")
     parser.add_argument("--render", action="store_true", help="Also render PNGs")
     args = parser.parse_args()
 
-    svg_files = get_svg_files(args.files)
+    try:
+        svg_files = get_svg_files(args.files)
+    except (ValueError, OSError, RuntimeError) as error:
+        parser.error(str(error))
     if not svg_files:
         print("No SVG files found.")
         return
