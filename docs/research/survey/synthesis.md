@@ -254,12 +254,12 @@ Don't create a single new spec. Instead, propose specific metadata additions to 
 
 All citations are inline in the domain survey documents:
 
-- `research/survey/model-metadata.md`
-- `research/survey/dataset-metadata.md`
-- `research/survey/robot-environment.md`
-- `research/survey/workflow-interop.md`
-- `research/survey/community-solutions.md`
-- `research/survey/deployment-topology.md`
+- [Model metadata](model-metadata.md)
+- [Dataset and training metadata](descriptor-survey-dataset.md)
+- [Robot and environment](robot-environment.md)
+- [Workflow interoperability](workflow-interop.md)
+- [Community solutions](community-solutions.md)
+- [Deployment topology](deployment-topology.md)
 
 ### Additional sources for deployment-level gaps (2026-09-21)
 

@@ -55,7 +55,7 @@ The hypothesis is that machine-readable metadata on artifacts (models, datasets,
 
 - Research documents describe *what is* and *what hurts*. They don't propose solutions.
 - Design documents propose solutions *for validated problems*. They cite the research.
-- The current research docs (`research/`) contain a mix of observations and premature design ideas. Treat them as raw input to be sorted, not as decisions.
+- The current research docs (`docs/research/`) contain a mix of observations and premature design ideas. Treat them as raw input to be sorted, not as decisions.
 
 ### 5. Document Quality & Style
 
@@ -71,10 +71,10 @@ Early research phase. Frank Zdarsky (Red Hat OCTO Emerging Technology) is doing 
 
 | Directory / File | Status | Contains |
 | --- | --- | --- |
-| `research/survey/` | Active | Prior art survey files (per-community, per-descriptor-type), descriptor data model, synthesis, gap analysis. See `research/survey/README.md` for index. |
-| `research/diagrams/` | Active | Architecture diagrams (logical blocks, training paradigms, ecosystem view) with build tooling. |
-| `research/simready-foundation-analysis.md` | Raw input | Analysis of NVIDIA SimReady Foundation spec. Useful prior art, but the "Relevance to Our Contracts" section assumes a solution shape we haven't validated. |
-| `research/semantic-metadata-gap.md` | Raw input | Problem statement: why shape metadata alone is insufficient for Physical AI interoperability. |
+| `docs/research/survey/` | Active | Prior art survey files (per-community, per-descriptor-type), descriptor data model, synthesis, gap analysis. See `docs/research/survey/README.md` for index. |
+| `docs/research/diagrams/` | Active | Architecture diagrams (logical blocks, training paradigms, ecosystem view) with build tooling. |
+| `docs/research/simready-foundation-analysis.md` | Raw input | Analysis of NVIDIA SimReady Foundation spec. Useful prior art, but the "Relevance to Our Contracts" section assumes a solution shape we haven't validated. |
+| `docs/research/semantic-metadata-gap.md` | Raw input | Problem statement: why shape metadata alone is insufficient for Physical AI interoperability. |
 
 ### What's validated vs. hypothesized
 
@@ -109,11 +109,11 @@ Use `redhat.atlassian.net` as the `cloudId` for all Atlassian MCP tool calls. Be
 ## Repository Structure
 
 ```text
-research/           — Background research and analysis (raw input, not decisions)
+docs/               — Documentation
+  research/         — Background research and analysis (raw input, not decisions)
 specs/              — Schema definitions (empty — waiting for research to complete)
   drafts/           — Work-in-progress schemas
 sdk/                — Python SDK (empty — waiting for design phase)
-docs/               — Documentation
 ```
 
 ## Research Phase: Prior Art to Investigate
@@ -138,7 +138,7 @@ These are the schemas and standards to survey for OCTOET-2177. For each: documen
 
 - URDF / MJCF robot description formats
 - REP-0158: OpenUSD conventions for simulation asset interoperability
-- NVIDIA SimReady Foundation (see `research/simready-foundation-analysis.md`)
+- NVIDIA SimReady Foundation (see `docs/research/simready-foundation-analysis.md`)
 - USD scene description schema
 - ROS 2 interface definitions (`.msg`, `.srv`, `.action`)
 
@@ -179,3 +179,17 @@ These repos contain real configurations that ground the research in concrete exa
 - Mark hypotheses explicitly when they appear
 - Cite sources for all claims
 - Use YAML for human-readable examples only when illustrating *existing* formats (not proposed ones)
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown files under `.scratch/<feature>/`; planned switch to GitHub (`open-physical-ai/contracts`) at publication. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`, created lazily by `/domain-modeling`. See `docs/agents/domain.md`.

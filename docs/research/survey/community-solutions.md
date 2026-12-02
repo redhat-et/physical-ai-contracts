@@ -157,7 +157,7 @@ An emerging ecosystem of tools validates LeRobot datasets, but all are early-sta
 
 #### SimReady Foundation
 
-- See `research/simready-foundation-analysis.md` for detailed analysis.
+- See the [SimReady Foundation analysis](../simready-foundation-analysis.md) for details.
 - Addresses asset validation (is this robot USD valid for Isaac Sim?) but not ML compatibility (can this model train on this dataset?).
 
 #### NIM manifest

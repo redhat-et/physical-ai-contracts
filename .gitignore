@@ -7,3 +7,6 @@ build/
 .pytest_cache/
 .coverage
 .DS_Store
+.opencode-port
+.worktrees/
+.scratch/
