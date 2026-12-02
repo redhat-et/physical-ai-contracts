@@ -324,7 +324,7 @@ DatasetDescriptor
 ├── episode_count                            — number of episodes
 ├── total_frames                             — total timesteps across episodes
 ├── fps                                      — recording frame rate
-├── tasks[]: TaskDescriptor                  — NL task labels + distribution
+├── tasks[]                                  — entries {label: string, episode_count: integer}; count episodes tagged with each natural-language label
 ├── collection_method                        — teleoperation | autonomous | simulation | mixed
 ├── environment                              — lab, kitchen, warehouse, simulated, ...
 ├── transforms_applied[]: TransformDescriptor — any preprocessing baked into the dataset
@@ -334,9 +334,9 @@ DatasetDescriptor
 └── provenance                               — source dataset(s), conversion lineage (Croissant PROV-O)
 ```
 
-**Sources**: LeRobot v3 `info.json` (features dict with dot-notation keys, fps, episode_count, total_frames, splits, robot_type, codebase_version — de facto standard, 16K+ datasets); LeRobot `stats.json` (per-feature mean/std/min/max/q01/q99 — near-identical to OpenPI `norm_stats.json`); LeRobot `tasks.jsonl` (NL task labels per episode); HF dataset cards (license, task_categories, size_categories); Croissant v1.1 (PROV-O provenance, Split, RecordSet — governance layer, no robotics primitives); DROID (3 simultaneous action representations — avoids information loss at recording).
+**Sources**: LeRobot v3 `info.json` (features dict with dot-notation keys, fps, episode_count, total_frames, splits, robot_type, codebase_version — de facto standard, 16K+ datasets); LeRobot `stats.json` (per-feature mean/std/min/max/q01/q99 — near-identical to OpenPI `norm_stats.json`); [LeRobot v3 task and episode metadata](https://huggingface.co/docs/lerobot/lerobot-dataset-v3) (task labels and episode associations from which counts can be derived); HF dataset cards (license, task_categories, size_categories); Croissant v1.1 (PROV-O provenance, Split, RecordSet — governance layer, no robotics primitives); DROID (3 simultaneous action representations — avoids information loss at recording).
 
-**Gaps**: No dataset links to URDF/MJCF/USD embodiment description. Action semantics (what each dim means) absent from all datasets. Camera roles implicit everywhere. Collection method always in docs, never structured. Dataset compatibility with models nowhere declared. RLDS/OXE solved cross-embodiment by normalizing to 7-DOF EE delta — original semantics lost.
+**Gaps**: No dataset links to URDF/MJCF/USD embodiment description. Action semantics (what each dim means) absent from all datasets. Camera roles implicit everywhere. Collection method always in docs, never structured. Dataset compatibility with models nowhere declared. OXE's [common 7-DOF representation](descriptor-survey-dataset.md#3-rlds--open-x-embodiment-oxe) can omit source-specific semantics; datasets can retain `raw_action` alongside it.
 
 #### EpisodeDescriptor
 

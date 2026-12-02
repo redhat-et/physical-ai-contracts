@@ -248,7 +248,7 @@ LeRobot models store operational configuration in `config.json` (not model card 
 
 - Input feature names and expected shapes
 - Camera slot names
-- Action space dimensions and semantics (implicitly, via feature naming conventions)
+- Action feature names and dimensions in `output_features`
 - Normalization strategy (`normalization_mapping`)
 - Action chunk size (`n_action_steps`)
 
