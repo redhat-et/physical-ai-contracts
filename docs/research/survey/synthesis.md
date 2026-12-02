@@ -1,6 +1,6 @@
 # Prior Art Survey — Synthesis
 
-**Date**: 2026-09-21 (updated; originally 2026-09-18)
+**Date**: 2026-09-21 (originally 2026-09-18); targeted refresh 2026-12-02
 **Input**: 5 domain surveys + deployment-topology analysis + community gap validation
 **Purpose**: Cross-cutting analysis for OCTOET-2177
 
@@ -31,7 +31,7 @@ Multiple independent developers are building partial solutions (lerobot-doctor, 
 
 2. **Camera mapping errors**: LeRobot has built partial tooling (`rename_map`, `validate_visual_features_consistency`) but it's reactive (catches at training time, not selection time) and buggy — [PR #4578](https://github.com/huggingface/lerobot/pull/4578) shows stored camera maps being silently dropped.
 
-3. **Joint ordering mismatch**: Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750) confirms this as a live pain point. ROS-Industrial [proposed](https://github.com/ros-industrial/ros_industrial_issues/issues/52) standardizing joint naming but reached no consensus. No converter handles index ordering — they translate structure, not semantics.
+3. **Joint ordering mismatch**: Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750) documents this pain point. The [GR00T converter](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) handles it for one workflow using named joint permutations. That does not establish a shared mapping across simulators and policies.
 
 4. **Action space fragmentation**: No agreed vocabulary. BridgeData2 (7-DOF EE delta), UMI (EE pose), DROID (multiple representations recorded simultaneously), GR00T (flat array with sidecar `modality.json`), OXE (normalized 7-DOF). Research proposals exist (CalibAll, UniAct, FAST+) but these are learned representations, not metadata standards.
 
@@ -91,7 +91,7 @@ Ordered by concreteness and tractability (most actionable first):
 
 ### Gap 3: Action space semantics declaration
 
-**Problem**: No machine-readable way to declare what an action vector means. Is `action[0:3]` a Cartesian delta, absolute EE position, or joint velocity? What coordinate frame? What units? Currently encoded in Python code or paper appendices.
+**Problem**: The surveyed tools expose different pieces of action meaning. LEAPP and GR00T carry structured annotations within their own workflows; LeRobot can check an operator-declared convention label. We did not find a shared way to tell whether `action[0:3]` is a Cartesian delta, absolute position, or joint velocity, with what units and frame.
 
 **Evidence**: OXE standardized on 7-DOF EE delta but this doesn't cover humanoids (29+ DOF), whole-body controllers, or joint-space actions. GR00T's modality config (a Python `register_modality_config()` call, not just `modality.json`) adds per-body-part action representation types (RELATIVE for arms, ABSOLUTE for hands/waist), action horizon, and state/action key groupings. The real-robot MCAP-to-LeRobot converter auto-generates this per dataset. This is richer than previously characterized — it functions as a de facto embodiment contract — but it's not declarative (requires Python execution to inspect) and is NVIDIA-specific. Multiple research papers (CalibAll, UniAct) attempt to solve this, confirming it's an open problem.
 
@@ -101,19 +101,19 @@ Ordered by concreteness and tractability (most actionable first):
 
 ### Gap 4: Joint-to-action-index mapping
 
-**Problem**: Joint names exist (URDF, REP-0158 `ros:joint:name`). But the mapping from joint names to policy action-space indices is implicit. When transferring a policy trained in Isaac Lab to MuJoCo, which action dimension controls which physical joint? Currently handled by hand-coded remapping arrays.
+**Problem**: Joint identity in URDF or REP-0158 does not establish policy action order. On transfer to another simulator or robot, the consumer still needs to associate the policy's named components with the target's joints and conventions.
 
-**Evidence**: Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750). The RDP handles this with explicit `mujoco_to_isaaclab` / `isaaclab_to_mujoco` arrays per robot.
+**Evidence**: Isaac Lab [#7750](https://github.com/isaac-sim/IsaacLab/issues/7750) and RDP's explicit `mujoco_to_isaaclab` / `isaaclab_to_mujoco` arrays. [GR00T](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) now reorders by name within its converter. [LeRobot v0.7.0](2026-12-02-lerobot-remote-refresh.md) can preserve ordered action component names for supported policies and align them at rollout. Neither path validates that those names resolve to equivalent joints, units, or frames across asset formats.
 
-**Why it's in the crack**: Joint names are an asset concern (REP-0158). Action indices are a policy concern (training framework). The mapping between them is owned by nobody.
+**Why it spans tools**: Asset formats describe joint identity; training frameworks choose action indices. The implementations above link them within a workflow, not through a shared convention.
 
 **Scope**: Medium. Could potentially extend REP-0158 with an `ml:action_index` property, or be declared in a policy-side manifest.
 
 ### Gap 5: Cross-artifact compatibility checking
 
-**Problem**: No tool validates model-dataset-robot compatibility before training. The metadata to make this check exists scattered across `config.json`, `info.json`, URDF, etc. — but no schema normalizes it and no tool compares it.
+**Problem**: Existing checks cover parts of model, dataset, and robot compatibility. We did not find a single check that follows all three across the surveyed tools.
 
-**Evidence**: lerobot-doctor checks dataset-policy compatibility for 4 hardcoded policies. knownrobot's `robot-skill.yaml` is the closest to a schema-driven approach but has zero traction. No general-purpose tool exists.
+**Evidence**: lerobot-doctor checks dataset-policy compatibility for selected policies. The GR00T converter checks a recording profile and required field mappings, but can emit data lacking command groups that the training recipe needs. [LeRobot v0.7.0](descriptor-survey-checkpoint-server.md#lerobot-policyserver-v070-remote-inference) checks schema, rate, and the convention label before admitting a client; agreeing on a label does not establish physical equivalence.
 
 **Why it's in the crack**: This is inherently a cross-artifact concern. Each artifact's metadata is owned by a different community.
 
@@ -131,6 +131,8 @@ Ordered by concreteness and tractability (most actionable first):
 | **RDA** | 21-metric dataset quality audit | Quality audit, not compatibility checking | 0 |
 | **GR00T modality config** | Per-body-part action representation (RELATIVE/ABSOLUTE), action horizon, state/action key groupings. Auto-generated by real-robot converter. Functions as de facto embodiment contract. | Not declarative (Python registration call). NVIDIA-specific. | — |
 | **LEAPP `pipeline.yaml`** | Typed dataflow graph contract: tensor shapes, semantic `kind`, `element_names` (joint ordering), temporal semantics, graph topology, execution frequency, provenance | NVIDIA-specific. Policy→deployment boundary only. No dataset↔policy or robot↔policy coverage. | — |
+| **LeRobot v0.7.0 `describe` and admission** | Ordered feature schemas, action timing, artifact identity, and compatibility checks | Convention labels do not verify units, frames, camera roles, or embodiment. | — |
+| **GR00T reference converter** | Recording manifest checks, named joint reorder, and source lineage for manifested inputs | Workflow-local configuration; does not verify physical conventions or all requirements of the training recipe. | — |
 | **LeRobot `rename_map`** | Manual camera name remapping at training time | Reactive, buggy, cameras only | — |
 
 ---
@@ -161,11 +163,11 @@ The deployment topology research revealed additional gaps at the **serving and r
 
 ### Gap 8: Data recording → training dataset conversion
 
-**Problem**: 6+ independent ROSbag-to-LeRobot converters exist, each with different resampling strategies for multi-rate sensor data (30 Hz camera, 100 Hz joints). No metadata records which resampling strategy was used, making dataset provenance opaque.
+**Problem**: The September survey found different resampling approaches across ROSbag-to-LeRobot converters. A source checksum can identify an input without explaining how camera and joint samples were aligned.
 
 **Evidence**: [LeRobot ROS 2 RFC #4368](https://github.com/huggingface/lerobot/issues/4368) surveys the fragmentation. None of the 6 bridges installs cleanly against LeRobot 0.6.x. NVIDIA's `isaac_ros_mcap_lerobot_converter` (released with Isaac ROS Deploy, April 2026) is the seventh independent converter.
 
-**Community status**: **Early-stage effort, no code merged.** RFC #4368 proposes 5 deliverables (bidirectional converter, conventions doc, policy deployment node) but is still at the proposal stage. Intel's Physical AI Studio has an open feature request for rosbag import. RLDS (Google) is still maintained but momentum has shifted to LeRobot — they coexist with no convergence path. [Croissant 1.1](https://arxiv.org/html/2403.19546v1) (MLCommons) has a domain-extension mechanism that could theoretically support robotics-specific dataset semantics, but no robotics extension has been proposed.
+**December evidence:** The [GR00T workflow](nvidia-e2e-workflow-notes.md#december-2026-refresh-recording-to-training) checks recording manifests and can record source lineage, but its metadata does not describe temporal alignment in a form another converter can interpret. LeRobot's Isaac Sim 6.2 example bypasses HDF5 conversion by recording in LeRobot format directly. Neither result resolves multi-rate ROS recording conversion. We did not recheck the status of RFC #4368.
 
 **Scope**: Medium. The resampling strategy question (how to align multi-rate sensor streams into synchronized training frames) is the hardest unsolved design problem — it's not just a format conversion.
 
@@ -175,7 +177,7 @@ The deployment topology research revealed additional gaps at the **serving and r
 | --- | --- | --- | --- |
 | **6. Adapter code duplication** | High | Rosetta (transport only), LEAPP semantics (NVIDIA-only) | **Unaddressed** |
 | **7. Inference wire format** | High | YEP 110 (no robotics awareness), OpenPI de facto | **Unaddressed** |
-| **8. Data recording → dataset** | High | LeRobot RFC #4368 (early, no code) | **Early-stage** |
+| **8. Data recording → dataset** | High | GR00T profile checks and lineage; LeRobot direct recording | **Partial; alignment metadata still open** |
 | Image preprocessing divergence | Medium | None | Unaddressed |
 | Two-protocol reality (WebSocket vs ROS 2) | Medium | GSoC 2026 trajectory upsampling (partial) | Partial |
 | Missing ros2_control inference controller | Medium | MoveIt Pro ExecutePolicy (closest) | Partial |
@@ -192,9 +194,9 @@ Merging the training-time gaps (1–5) with deployment-time gaps (6–8), ranked
 | 2 | **Adapter descriptor / action semantics** (Gaps 3+6) | Large | Highest impact; LEAPP partial prior art | LEAPP (NVIDIA-only) |
 | 3 | **Camera role semantics** (Gap 2) | Medium | Small vocabulary + mapping mechanism | LeRobot `rename_map` (buggy) |
 | 4 | **Inference wire format** (Gap 7) | Small | Spec exists (YEP 110); just needs adoption | YEP 110 (no awareness) |
-| 5 | **Data recording → dataset** (Gap 8) | Medium | LeRobot RFC in progress; could contribute | RFC #4368 (early) |
-| 6 | **Joint-to-action-index mapping** (Gap 4) | Medium | Could extend REP-0158 | None |
-| 7 | **Cross-artifact compatibility** (Gap 5) | Large | Depends on gaps 1–4 being resolved | lerobot-doctor (partial) |
+| 5 | **Data recording → dataset** (Gap 8) | Medium | Identify which alignment choices are not recorded | GR00T conversion; LeRobot direct recording |
+| 6 | **Joint-to-action-index mapping** (Gap 4) | Medium | Compare existing named mappings | GR00T converter; supported LeRobot policies |
+| 7 | **Cross-artifact compatibility** (Gap 5) | Large | Compare where existing checks stop | lerobot-doctor; GR00T manifest and LeRobot admission checks |
 
 ---
 
@@ -236,21 +238,15 @@ Don't create a single new spec. Instead, propose specific metadata additions to 
 
 ## Recommendation (Hypothesis, Not Decision)
 
-**Start with Option A (LeRobot metadata extension) for the dataset side, combined with Option B (lightweight spec) for the model-robot interface.** Rationale:
+The December evidence narrows the September case for a separate specification. Existing tools already address named ordering, discovery, and some validation within their own workflows. The remaining question is whether the metadata those tools expose is enough for another tool to detect a mismatch in units, frames, camera roles, or embodiment before training or inference.
 
-1. LeRobot is the dominant dataset format and is actively evolving. Metadata enrichment has a clear path to adoption.
-2. The model-robot interface gap (action semantics, joint mapping, camera roles) spans communities and needs a small bridging spec.
-3. The normalization contract is the smallest-scope, highest-evidence problem — start there as a proof of concept for either approach.
-
-**This recommendation should be validated by**:
-
-- Checking LeRobot maintainer receptiveness (GitHub issue or discussion)
-- Confirming that knownrobot's `robot-skill.yaml` isn't already gaining traction
-- Talking to practitioners (not just reading code) about which pain points matter most
+The source inspection and Hub file listings do not answer that question. Compare a converted dataset and its matching checkpoint contents, and check the remaining failure modes with practitioners before selecting a strategic option. No workflow was run for this refresh.
 
 ---
 
 ## Sources
+
+- December refreshes: [Isaac recording to training](2026-12-02-isaac-lerobot-refresh.md) and [LeRobot v0.7.0 remote inference](2026-12-02-lerobot-remote-refresh.md).
 
 All citations are inline in the domain survey documents:
 

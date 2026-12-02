@@ -1,6 +1,18 @@
 # NVIDIA GR00T E2E Workflow: Data Models & Conversion Points
 
-## Overview
+## December 2026 refresh: recording to training
+
+The [GR00T E2E Reference Workflow snapshot](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/tree/eb48c112abbf712b8fc6046e750effe24361528e) supersedes the tutorial analyzed below. Its [runtime configuration](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/runtime.toml) pins Isaac Lab **3.0.0 beta 2** and Isaac Sim **6.0.0.1**. [Isaac Lab 3.0 GA](https://github.com/isaac-sim/IsaacLab/releases/tag/v3.0.0) targets Isaac Sim 6.2 and supports multiple runtime backends. We did not verify the GR00T recording-to-training path on that GA pair.
+
+- **Recorder → converter:** The HDF5 workflow manifest identifies the recording lane, action controller, and layout. The [converter](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/scripts/convert_hdf5_to_lerobot.py) checks those fields against accepted profiles; the G1 configuration permits a legacy fallback based on action width. `--inspect --strict` checks field resolution without writing a dataset.
+- **Converter → trainer:** The [writer](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/src/e2e_robot_workflows/gr00t/lerobot_writer.py) reorders state and action vectors by name using two workflow-local joint configurations. It rejects missing joints or inconsistent widths and writes ordered names into `info.json`. For manifested inputs the converter records the source manifest and HDF5 checksum. The output is **GR00T's LeRobot v2.1**, not LeRobot v3. The [training workflow](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/docs/how-to/fine-tune-gr00t.md) supplies a separate Python modality config. [Conversion can succeed](https://github.com/nvidia-isaac/GR00T-E2E-Reference-Workflow/blob/eb48c112abbf712b8fc6046e750effe24361528e/docs/how-to/convert-g1-dataset.md) without teleop command groups that the supplied training recipe needs.
+- **Remaining gaps:** The checked profile does not establish per-component units or frames, camera roles, or the resampling method. A joint permutation and source checksum do not establish semantic equivalence or identify the physics backend.
+
+The workflow pins a [published dataset](https://huggingface.co/api/datasets/nvidia/GR00T-E2E-Reference-Workflow-SIM-G1-N1.7-AppletoPlate-Dataset/revision/36234f4b48dad27f218d8e29ec7710ad5a90b48c) and [checkpoint](https://huggingface.co/api/models/nvidia/GR00T-E2E-Reference-Workflow-SIM-G1-N1.7-AppletoPlate-Model/revision/d3075997eb71095238324746f0507f5d707cd895). The Hub listings show dataset `info.json`, `modality.json`, and stats files, and checkpoint model, processor, and statistics files. The dataset listing does not show `e2e_workflow_lineage.json`. Direct file requests returned HTTP 401, so we did not verify the contents or which metadata survived training.
+
+**Separate LeRobot path:** The [SO-101 EnvHub example](https://huggingface.co/spaces/lerobot/so101-tabletop-isaac/tree/5703c30b6cdf07c5de62be21152f99ba87c010be) pins Isaac Sim 6.2 and uses its Python API without Isaac Lab. The environment declares names, rate, and a convention label in code; [LeRobot's simulated robot recorder](https://github.com/huggingface/lerobot/blob/v0.7.0/docs/source/simulation.mdx) writes LeRobot format directly. This avoids the HDF5 conversion step but still relies on the environment author to match the robot conventions. See the [December source trace](2026-12-02-isaac-lerobot-refresh.md). No workflow was run in this refresh.
+
+## Overview: September tutorial baseline
 
 This document analyzes the [NVIDIA GR00T + Unitree G1 End-to-End Tutorial](https://docs.nvidia.com/learning/physical-ai/gr00t-e2e-workflow/latest/) as a case study in Physical AI workflow interoperability. The tutorial walks through a complete sim-first-to-deployment pipeline for a humanoid pick-and-place task, making explicit the data formats, conversion steps, configuration schemas, and implicit contracts at each stage boundary.
 
@@ -63,7 +75,7 @@ Source: [Real Teleop](https://docs.nvidia.com/learning/physical-ai/gr00t-e2e-wor
 
 ## Stage 2: Data Conversion to LeRobot Format
 
-Both paths converge on the **LeRobot v3 dataset format** as the training input. Two different converters handle the two source formats.
+The September tutorial describes two converters that produce LeRobot-formatted training data from different sources. Do not infer the format version from the tutorial alone; the December snapshot's simulation writer targets GR00T's LeRobot v2.1.
 
 ### HDF5 → LeRobot (Simulation)
 

@@ -49,16 +49,16 @@ The LeRobot ecosystem is converging on dataset-level validation tooling (lerobot
 
 - **Camera rename_map silently dropped** ([PR #4578](https://github.com/huggingface/lerobot/pull/4578)): Default empty `rename_map` override replaced the checkpoint's stored camera mapping.
 
-#### LeRobot v0.7.0 roadmap (in progress)
+#### LeRobot v0.7.0: September roadmap and December status
 
-Relevant planned work from [Issue #3832](https://github.com/huggingface/lerobot/issues/3832):
+September plans from [Issue #3832](https://github.com/huggingface/lerobot/issues/3832), not a list of shipped features:
 
 - **MultiLeRobotDataset enhancement**: weighted sampling, explicit key mapping per dataset, per-robot normalization stats
 - **Streaming-first dataset redesign**: new format where continuous streams are the primitive
 - **Multi-frequency modality recording**: research investigation into multi-rate sensor data
 - **ROS2 integration exploration**: "explore native compatibility with ROS2 for broader ecosystem reach"
 
-**Assessment**: LeRobot is actively improving its internal metadata and validation, but these are framework-internal solutions, not cross-project standards. They solve the problem for users within the LeRobot ecosystem. The v0.7 roadmap shows awareness of interoperability needs (ROS2, multi-dataset) but no movement toward a portable metadata standard.
+**December status:** [v0.7.0 shipped](https://github.com/huggingface/lerobot/releases/tag/v0.7.0) with dataset streaming and a new remote inference path. [Its admission checks](2026-12-02-lerobot-remote-refresh.md) narrow the compatibility gap inside LeRobot. They do not establish that datasets, checkpoints, and robots from other tools share physical conventions. This refresh did not recheck the individual bugs above or the ROS 2 roadmap.
 
 ---
 

@@ -1,6 +1,6 @@
 # Deployment Topology & Adapter Architecture
 
-**Date**: 2026-09-21 (updated; originally 2026-09-20)
+**Date**: 2026-09-21 (originally 2026-09-20); LeRobot refresh 2026-12-02
 **Purpose**: Document how the logical functions from our architecture diagrams (Policy Server, Embodiment Adapter, Robot Controller) map to actual deployment units across ecosystems. Examines where adapter logic lives, what it does, and why the current fragmentation matters for interoperability.
 **Input**: Source code analysis of OpenPI, vLLM-Omni, LeRobot, and GR00T/LEAPP; web research on deployment patterns.
 
@@ -83,54 +83,17 @@ For humanoids, a two-tier system applies: GR00T VLA at ~10 Hz produces latent ac
 
 **Sources**: [LEAPP docs](https://nvidia-isaac.github.io/leapp/), [LEAPP tensor semantics](https://nvidia-isaac.github.io/leapp/semantics/usage.html), [isaac_ros_deploy](https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_deploy), [GR00T E2E deployment guide](https://docs.nvidia.com/learning/physical-ai/gr00t-e2e-workflow/latest/real-robot-workflow/real-deployment.html)
 
-### 2.4 LeRobot PolicyServer: Single-client gRPC, serialized pipelines
+### 2.4 LeRobot PolicyServer: Single-client Zenoh, serialized pipelines
 
-**Architecture**: Two-process split introduced with [SmolVLA](https://huggingface.co/papers/2506.01844). A `PolicyServer` (gRPC) runs on GPU hardware; a `RobotClient` runs on the robot. Unlike OpenPI/vLLM-Omni where the server is pre-configured, LeRobot's server starts empty — the client configures it via a `SendPolicyInstructions` handshake.
+In [LeRobot v0.7.0](https://github.com/huggingface/lerobot/releases/tag/v0.7.0), the operator configures `lerobot-policy-server` with one checkpoint and a canonical observation and action schema. The server runs the saved processors and inference. The robot client owns camera aliasing, named joint alignment, action buffering, and execution. Local sync and RTC modes do not use this network path.
 
-```
-[GPU Workstation]                    [Robot]
-┌──────────────────────┐             ┌──────────────────────┐
-│ PolicyServer (gRPC)  │   gRPC/H2   │ RobotClient          │
-│ ┌──────────────────┐ │◄───────────►│ ┌──────────────────┐ │
-│ │ Policy (pi0.5)   │ │             │ │ Action queue     │ │
-│ ├──────────────────┤ │             │ │ + chunk merging  │ │
-│ │ Preprocessor     │ │             │ │ (weighted_avg,   │ │
-│ │ (JSON pipeline   │ │             │ │  latest_only,    │ │
-│ │  + safetensors)  │ │             │ │  conservative)   │ │
-│ ├──────────────────┤ │             │ ├──────────────────┤ │
-│ │ Postprocessor    │ │             │ │ ros2_control /   │ │
-│ │ (JSON pipeline   │ │             │ │ direct HW        │ │
-│ │  + safetensors)  │ │             │ └──────────────────┘ │
-│ └──────────────────┘ │             └──────────────────────┘
-└──────────────────────┘
-```
+The client queries `describe` over Zenoh, then requests admission. The server checks the feature schema and order, action interval, mode, and convention label. The client can pin the served artifact identity. The server admits one client at a time. Once admitted, the client sends observations and receives action chunks as typed MessagePack records. The protocol is distinct from OpenPI's WebSocket path.
 
-**Key architectural differences from OpenPI/vLLM-Omni:**
+The checks establish that the two sides declare the same interface. They do not establish that a named camera shows the intended view or that a joint actually uses the declared convention. Normalization stays in the server's processors, outside the discovery response.
 
-1. **Client-configures-server.** The client sends a `RemotePolicyConfig` (policy_type, pretrained path, device, actions_per_chunk, features, rename_map) during the `SendPolicyInstructions` RPC. The server then loads the checkpoint and its processing pipelines. This inverts the OpenPI pattern where the server is pre-configured and the client must match its expectations.
+**Historical v0.6 path:** The client used `SendPolicyInstructions` to choose a checkpoint on the gRPC server. It could not query a deployment descriptor. v0.7.0 removed that async inference path.
 
-2. **Serialized processing pipelines.** The checkpoint ships `policy_preprocessor.json` and `policy_postprocessor.json` — ordered step lists (rename → batch → relative_actions → normalize → tokenize → device) with registry names and configs. Normalization statistics live in companion safetensors files. This is the only ecosystem where the full processing chain is declaratively described and portable across servers.
-
-3. **Single-client design.** One PolicyServer serves one policy to one client. No batching, no multiplexing.
-
-4. **Client-side action queue with chunk merging.** The RobotClient maintains a local queue and merges overlapping action chunks using configurable aggregation functions. This is complemented by Real-Time Chunking (RTC), which adds a guidance term during flow-matching denoising to enforce consistency between consecutive chunks.
-
-5. **Observation deduplication.** The server rejects observations similar to the last one used for inference (joint-space similarity check), preventing redundant compute.
-
-**Security concern**: Both directions use **pickle serialization** for the gRPC `bytes` fields, making the protobuf messages opaque byte blobs. This led to [CVE-2026-25874](https://github.com/huggingface/lerobot/issues/3047) (CVSS 9.3/9.8, unauthenticated RCE). The [strands-labs/robots](https://github.com/strands-labs/robots/issues/4257) project noted they cannot build a thin gRPC client because the wire format is pickle, not structured protobuf. [PR #3048](https://github.com/huggingface/lerobot/pull/3048) replaces pickle with safetensors + JSON inside the same `bytes` fields (security fix, not interoperability fix — the gRPC messages remain opaque). The PR has been open for ~7 months; v0.6.0 shipped without it. Now tracked as [v0.7.0 roadmap](https://github.com/huggingface/lerobot/issues/3832) item RUN-04.
-
-**gRPC API** (4 RPCs in `AsyncInference` service):
-
-| RPC | Type | Purpose |
-| --- | --- | --- |
-| `Ready` | Unary | Connectivity check; resets server state |
-| `SendPolicyInstructions` | Unary | Client sends `RemotePolicyConfig`; server loads checkpoint |
-| `SendObservations` | Server-streaming | Client streams chunked observation bytes (chunked because camera frames exceed gRPC's 4MB message limit) |
-| `GetActions` | Bidirectional | Server blocks on observation queue, runs inference, returns serialized action chunk |
-
-**Also: `lerobot-rollout` (local deployment).** LeRobot's primary on-robot deployment tool runs policy inference in-process (sync mode) or in a background thread (RTC mode), with no network protocol. Supports multiple execution strategies (base, sentry, highlight, DAgger, episodic). This path is more commonly used than the async gRPC server.
-
-**Sources**: [LeRobot async inference docs](https://huggingface.co/docs/lerobot/en/async), [HF Blog — Async Robot Inference](https://huggingface.co/blog/async-robot-inference), [LeRobot RTC docs](https://huggingface.co/docs/lerobot/rtc), [Security issue #3047](https://github.com/huggingface/lerobot/issues/3047), [strands-labs issue #4257](https://github.com/strands-labs/robots/issues/4257)
+**Sources:** [v0.7.0 remote inference architecture](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/remote_inference/README.md), [admission checks](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/remote_inference/server.py), [v0.6.1 server](https://github.com/huggingface/lerobot/blob/v0.6.1/src/lerobot/async_inference/policy_server.py), [December source trace](2026-12-02-lerobot-remote-refresh.md).
 
 ### 2.5 SGLang: Client-side adapter, optimized VLA runtime
 
@@ -347,7 +310,7 @@ The inference stack bridges two ecosystems with fundamentally different transpor
 | | ML Ecosystem (above split) | Robotics Ecosystem (below split) |
 | --- | --- | --- |
 | **Language** | Python (PyTorch, JAX) | C++ (real-time safe) |
-| **Transport** | HTTP/WebSocket, gRPC | DDS (pub/sub, discovery) |
+| **Transport** | HTTP/WebSocket, Zenoh (LeRobot v0.7.0) | DDS (pub/sub, discovery) |
 | **Deployment** | Cloud/GPU servers, containers | On-robot, bare-metal, RT kernel |
 | **Rate** | 5-20 Hz (inference) | 50-1000 Hz (control) |
 | **Latency concern** | Throughput (batch inference) | Determinism (jitter) |
@@ -383,7 +346,7 @@ Ranked by severity, based on analysis of every interface in the architecture dia
 | Interface | Severity | Nature |
 | --- | --- | --- |
 | **Policy Server ↔ Adapter** | **High** | Adapter logic duplicated across 3+ servers as hardcoded Python |
-| **Client ↔ Server wire format** | **High** | Three incompatible msgpack numpy serialization dialects (`openpi-client`, `vLLM-native`, `msgpack-numpy` package). Clients that pack arrays in one dialect fail on servers expecting another. vLLM-Omni had to patch its decoder ([PR #6051](https://github.com/vllm-project/vllm-omni/pull/6051)) to accept all three. LeRobot uses pickle-serialized gRPC — incompatible with all three and a security risk ([CVE-2026-25874](https://github.com/huggingface/lerobot/issues/3047)). |
+| **Client ↔ Server wire format** | **High** | Three incompatible MessagePack array encodings in the OpenPI-compatible paths; vLLM-Omni added support for all three ([PR #6051](https://github.com/vllm-project/vllm-omni/pull/6051)). LeRobot v0.7.0 uses [typed MessagePack records](https://github.com/huggingface/lerobot/blob/v0.7.0/src/lerobot/transport/protocol/codec.py) over Zenoh, a separate transport and protocol. |
 | **Checkpoint → Server loading** | **High** | LeRobot fine-tuned checkpoints cannot be loaded by vLLM-Omni without manual intervention (see [Section 3.3](#33-lerobot-checkpoint--vllm-omni-a-concrete-portability-case-study)). Config validation rejects training features (`empty_cameras`), normalization stats storage format differs (processor safetensors vs. `norm_stats.json` vs. code), and no metadata distinguishes training-only config fields from serving-relevant ones. Weights themselves are portable (full state_dict in SafeTensors). |
 | **Data Collector → Dataset Store** | **High** | 6+ independent ROSbag-to-LeRobot converters, each with different resampling strategies. No metadata records which strategy was used. Source: [LeRobot ROS 2 RFC #4368](https://github.com/huggingface/lerobot/issues/4368) |
 | **Image preprocessing pipeline** | **Medium** | All servers preprocess images server-side, but vLLM-Omni's `DroidTransform` stitches views into a composite image while OpenPI/SGLang keep views separate. Same robot + same checkpoint → different model input depending on server. |
